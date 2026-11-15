@@ -83,14 +83,16 @@ defmodule XamtBot.Handlers.NomioReview do
     title =
       Map.get(content, "title") ||
         Map.get(data, "title") ||
-        "未命名审核项"
+        "Untitled review"
 
     submitter =
       Map.get(content, "author_display_name") ||
         Map.get(data, "submitter") ||
-        "未知用户"
+        "Unknown user"
 
-    status = Map.get(data, "status") || "待审核"
+    status =
+      Map.get(data, "status") ||
+        status_for_event(event_type)
 
     url =
       Map.get(content, "review_url") ||
@@ -106,32 +108,73 @@ defmodule XamtBot.Handlers.NomioReview do
 
     headline =
       case event_type do
-        "review.completed" -> "**[Nomio 审核结果]** #{title}"
-        _ -> "**[Nomio 审核通知]** #{title}"
+        "review.completed" -> "**[Nomio Review Result]** #{title}"
+        _ -> "**[Nomio Review]** #{title}"
       end
 
     decision_line =
       case Map.get(decision, "action") do
         nil -> nil
-        action -> "- **决定：** #{action}"
+        action -> "- **Decision:** #{humanize_decision(action)}"
       end
 
     reviewer_line =
       case Map.get(decision, "reviewer_display_name") do
         nil -> nil
-        name -> "- **审核人：** #{name}"
+        name -> "- **Reviewer:** #{name}"
       end
 
     [
       headline,
-      "- **状态：** #{status}",
-      "- **提交人：** #{submitter}",
+      "- **Status:** #{humanize_status(status)}",
+      "- **Submitted by:** #{submitter}",
       decision_line,
       reviewer_line,
-      if(summary, do: "- **摘要：** #{summary}"),
-      if(url, do: "- **详情链接：** #{url}")
+      if(summary, do: "- **Summary:** #{summary}"),
+      if(url, do: "- **Review link:** #{url}")
     ]
     |> Enum.reject(&is_nil/1)
     |> Enum.join("\n")
   end
+
+  defp status_for_event("review.completed"), do: "completed"
+  defp status_for_event("review.updated"), do: "updated"
+  defp status_for_event(_), do: "pending"
+
+  defp humanize_status(status) when is_binary(status) do
+    case String.downcase(String.trim(status)) do
+      "pending" -> "Pending review"
+      "pending_review" -> "Pending review"
+      "待审核" -> "Pending review"
+      "approved" -> "Approved"
+      "已通过" -> "Approved"
+      "rejected" -> "Rejected"
+      "已拒绝" -> "Rejected"
+      "changes_requested" -> "Changes requested"
+      "cancelled" -> "Cancelled"
+      "已取消" -> "Cancelled"
+      "completed" -> "Completed"
+      "已完成" -> "Completed"
+      "updated" -> "Updated"
+      other -> other
+    end
+  end
+
+  defp humanize_status(_), do: "Pending review"
+
+  defp humanize_decision(action) when is_binary(action) do
+    case String.downcase(String.trim(action)) do
+      "approve" -> "Approve"
+      "approved" -> "Approve"
+      "reject" -> "Reject"
+      "rejected" -> "Reject"
+      "request_changes" -> "Request changes"
+      "changes_requested" -> "Request changes"
+      "cancel" -> "Cancel"
+      "cancelled" -> "Cancel"
+      other -> other
+    end
+  end
+
+  defp humanize_decision(action), do: to_string(action)
 end

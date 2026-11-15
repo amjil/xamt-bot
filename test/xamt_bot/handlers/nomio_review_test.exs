@@ -23,7 +23,7 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     %{bot: bot}
   end
 
-  test "forwards review.created to Xamt channel", %{bot: bot} do
+  test "forwards review.created to Xamt channel in English", %{bot: bot} do
     test_pid = self()
     channel_id = bot.config["default_channel_id"]
 
@@ -38,9 +38,9 @@ defmodule XamtBot.Handlers.NomioReviewTest do
         "data" => %{
           "status" => "pending",
           "content" => %{
-            "title" => "费用报销",
+            "title" => "Expense report",
             "author_display_name" => "alice",
-            "summary" => "差旅报销 1200",
+            "summary" => "Travel reimbursement 1200",
             "review_url" => "https://nomio.example/admin/reviews/1"
           }
         }
@@ -53,10 +53,18 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     assert_received {:xamt_api, "POST", path, body}
     assert path =~ "/api/v1/bot/channels/#{channel_id}/messages"
     assert body["nonce"] == "nomio_review:#{event.external_event_id}"
-    assert body["body"] =~ "费用报销"
+    assert body["body"] =~ "**[Nomio Review]** Expense report"
+    assert body["body"] =~ "Status:"
+    assert body["body"] =~ "Pending review"
+    assert body["body"] =~ "Submitted by:"
     assert body["body"] =~ "alice"
-    assert body["body"] =~ "差旅报销 1200"
+    assert body["body"] =~ "Summary:"
+    assert body["body"] =~ "Travel reimbursement 1200"
+    assert body["body"] =~ "Review link:"
     assert body["body"] =~ "https://nomio.example/admin/reviews/1"
+    refute body["body"] =~ "审核"
+    refute body["body"] =~ "状态"
+    refute body["body"] =~ "提交人"
   end
 
   test "prefers destination.channel_id over bot default", %{bot: bot} do
@@ -71,7 +79,7 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     event =
       insert_event(bot, %{
         "data" => %{
-          "content" => %{"title" => "合同审核"},
+          "content" => %{"title" => "Contract review"},
           "destination" => %{"channel_id" => payload_channel_id}
         }
       })
@@ -82,7 +90,7 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     assert path =~ payload_channel_id
   end
 
-  test "formats review.completed with decision details", %{bot: bot} do
+  test "formats review.completed with decision details in English", %{bot: bot} do
     test_pid = self()
 
     stub_xamt(fn conn ->
@@ -100,7 +108,7 @@ defmodule XamtBot.Handlers.NomioReviewTest do
             "decision" => %{
               "action" => "approve",
               "reviewer_display_name" => "bob",
-              "reason_summary" => "符合发布要求"
+              "reason_summary" => "Looks good to publish"
             },
             "review_url" => "https://nomio.example/admin/reviews/2",
             "destination" => %{"channel_id" => bot.config["default_channel_id"]}
@@ -111,15 +119,21 @@ defmodule XamtBot.Handlers.NomioReviewTest do
 
     assert {:ok, _} = NomioReview.handle_event(bot, event)
     assert_received {:xamt_body, body}
-    assert body["body"] =~ "审核结果"
-    assert body["body"] =~ "approve"
+    assert body["body"] =~ "**[Nomio Review Result]**"
+    assert body["body"] =~ "Approved"
+    assert body["body"] =~ "Decision:"
+    assert body["body"] =~ "Approve"
+    assert body["body"] =~ "Reviewer:"
     assert body["body"] =~ "bob"
-    assert body["body"] =~ "符合发布要求"
+    assert body["body"] =~ "Looks good to publish"
+    refute body["body"] =~ "审核"
+    refute body["body"] =~ "决定"
+    refute body["body"] =~ "审核人"
   end
 
   test "returns missing_channel_id when neither payload nor config provides one" do
     bot = Fixtures.bot_instance_fixture(%{"handler_key" => "nomio_review", "config" => %{}})
-    event = insert_event(bot, %{"data" => %{"content" => %{"title" => "无频道"}}})
+    event = insert_event(bot, %{"data" => %{"content" => %{"title" => "No channel"}}})
     assert {:error, :missing_channel_id} = NomioReview.handle_event(bot, event)
   end
 
@@ -138,7 +152,7 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     event =
       insert_event(bot, %{
         "data" => %{
-          "content" => %{"title" => "限流"},
+          "content" => %{"title" => "Rate limited"},
           "destination" => %{"channel_id" => bot.config["default_channel_id"]}
         }
       })
