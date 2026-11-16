@@ -1,6 +1,6 @@
 defmodule XamtBot.Handlers.NomioReview do
   @moduledoc """
-  Receives review notifications from Nomio and posts formatted messages to a Xamt channel.
+  Receives Nomio review and report notifications and posts formatted messages to a Xamt channel.
   """
 
   @behaviour XamtBot.Runtime.Handler
@@ -9,7 +9,7 @@ defmodule XamtBot.Handlers.NomioReview do
   alias XamtBot.Clients.XamtClient
   alias XamtBot.Events.EventInbox
 
-  @supported_events [
+  @review_events [
     "review.created",
     "review.updated",
     "review.completed",
@@ -18,16 +18,26 @@ defmodule XamtBot.Handlers.NomioReview do
     "review.submitted"
   ]
 
+  @report_events [
+    "report.created",
+    "nomio.report.created"
+  ]
+
   @impl true
   def handle_event(%BotInstance{} = bot, %EventInbox{} = event) do
-    if event.event_type in @supported_events do
-      forward_review_to_xamt(bot, event)
-    else
-      {:ignored, :unsupported_event}
+    cond do
+      event.event_type in @review_events ->
+        forward_to_xamt(bot, event, :review)
+
+      event.event_type in @report_events ->
+        forward_to_xamt(bot, event, :report)
+
+      true ->
+        {:ignored, :unsupported_event}
     end
   end
 
-  defp forward_review_to_xamt(bot, event) do
+  defp forward_to_xamt(bot, event, kind) do
     payload = event.payload || %{}
     data = Map.get(payload, "data") || payload
     content = Map.get(data, "content") || %{}
@@ -42,8 +52,13 @@ defmodule XamtBot.Handlers.NomioReview do
     if not is_binary(channel_id) or String.trim(channel_id) == "" do
       {:error, :missing_channel_id}
     else
-      body = format_review_message(event.event_type, data, content)
-      nonce = "nomio_review:#{event.external_event_id}"
+      body =
+        case kind do
+          :review -> format_review_message(event.event_type, data, content)
+          :report -> format_report_message(data)
+        end
+
+      nonce = "nomio_#{kind}:#{event.external_event_id}"
 
       case XamtClient.create_message(bot, channel_id, %{body: body, nonce: nonce}) do
         {:ok, :replayed, _existing} ->
@@ -137,6 +152,32 @@ defmodule XamtBot.Handlers.NomioReview do
     |> Enum.join("\n")
   end
 
+  defp format_report_message(data) do
+    target_type = Map.get(data, "target_type") || "content"
+    title = Map.get(data, "target_title") || humanize_target_type(target_type)
+    scope = Map.get(data, "report_scope") || "content"
+    reason = Map.get(data, "reason") || "unspecified"
+    reporter = Map.get(data, "reporter_display_name") || "Unknown user"
+    details = Map.get(data, "details_summary")
+    admin_url = Map.get(data, "admin_url")
+    content_url = Map.get(data, "content_url")
+    status = Map.get(data, "status") || "pending"
+
+    [
+      "**[Nomio Report]** #{title}",
+      "- **Scope:** #{humanize_scope(scope)}",
+      "- **Target:** #{humanize_target_type(target_type)}",
+      "- **Status:** #{humanize_status(status)}",
+      "- **Reason:** #{reason}",
+      "- **Reported by:** #{reporter}",
+      if(details, do: "- **Details:** #{details}"),
+      if(content_url, do: "- **Content link:** #{content_url}"),
+      if(admin_url, do: "- **Admin link:** #{admin_url}")
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n")
+  end
+
   defp status_for_event("review.completed"), do: "completed"
   defp status_for_event("review.updated"), do: "updated"
   defp status_for_event(_), do: "pending"
@@ -145,16 +186,14 @@ defmodule XamtBot.Handlers.NomioReview do
     case String.downcase(String.trim(status)) do
       "pending" -> "Pending review"
       "pending_review" -> "Pending review"
-      "待审核" -> "Pending review"
+      "open" -> "Open"
+      "reviewing" -> "Reviewing"
       "approved" -> "Approved"
-      "已通过" -> "Approved"
       "rejected" -> "Rejected"
-      "已拒绝" -> "Rejected"
+      "resolved" -> "Resolved"
       "changes_requested" -> "Changes requested"
       "cancelled" -> "Cancelled"
-      "已取消" -> "Cancelled"
       "completed" -> "Completed"
-      "已完成" -> "Completed"
       "updated" -> "Updated"
       other -> other
     end
@@ -177,4 +216,21 @@ defmodule XamtBot.Handlers.NomioReview do
   end
 
   defp humanize_decision(action), do: to_string(action)
+
+  defp humanize_scope("discover"), do: "Discover"
+  defp humanize_scope(_), do: "Content"
+
+  defp humanize_target_type(type) when is_binary(type) do
+    case String.downcase(String.trim(type)) do
+      "article" -> "Article"
+      "question" -> "Question"
+      "answer" -> "Answer"
+      "comment" -> "Comment"
+      "user" -> "User"
+      "post" -> "Discover post"
+      other -> other
+    end
+  end
+
+  defp humanize_target_type(type), do: to_string(type)
 end

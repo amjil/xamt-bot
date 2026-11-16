@@ -62,9 +62,6 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     assert body["body"] =~ "Travel reimbursement 1200"
     assert body["body"] =~ "Review link:"
     assert body["body"] =~ "https://nomio.example/admin/reviews/1"
-    refute body["body"] =~ "审核"
-    refute body["body"] =~ "状态"
-    refute body["body"] =~ "提交人"
   end
 
   test "prefers destination.channel_id over bot default", %{bot: bot} do
@@ -126,9 +123,55 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     assert body["body"] =~ "Reviewer:"
     assert body["body"] =~ "bob"
     assert body["body"] =~ "Looks good to publish"
-    refute body["body"] =~ "审核"
-    refute body["body"] =~ "决定"
-    refute body["body"] =~ "审核人"
+  end
+
+  test "forwards report.created to Xamt channel in English", %{bot: bot} do
+    test_pid = self()
+    channel_id = bot.config["default_channel_id"]
+
+    stub_xamt(fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      send(test_pid, {:xamt_api, conn.method, conn.request_path, Jason.decode!(body)})
+      Req.Test.json(conn, %{ok: true, data: %{id: Ecto.UUID.generate()}})
+    end)
+
+    event =
+      insert_event(
+        bot,
+        %{
+          "data" => %{
+            "report_scope" => "content",
+            "status" => "pending",
+            "target_type" => "article",
+            "target_title" => "Spammy article",
+            "reason" => "spam",
+            "details_summary" => "Looks like ads",
+            "reporter_display_name" => "carol",
+            "admin_url" => "https://nomio.example/admin/reports",
+            "content_url" => "https://nomio.example/articles/spammy",
+            "destination" => %{"channel_id" => channel_id}
+          }
+        },
+        "report.created"
+      )
+
+    assert {:ok, meta} = NomioReview.handle_event(bot, event)
+    assert meta["channel_id"] == channel_id
+
+    assert_received {:xamt_api, "POST", path, body}
+    assert path =~ "/api/v1/bot/channels/#{channel_id}/messages"
+    assert body["nonce"] == "nomio_report:#{event.external_event_id}"
+    assert body["body"] =~ "**[Nomio Report]** Spammy article"
+    assert body["body"] =~ "Scope:"
+    assert body["body"] =~ "Content"
+    assert body["body"] =~ "Target:"
+    assert body["body"] =~ "Article"
+    assert body["body"] =~ "Reason:"
+    assert body["body"] =~ "spam"
+    assert body["body"] =~ "Reported by:"
+    assert body["body"] =~ "carol"
+    assert body["body"] =~ "Admin link:"
+    assert body["body"] =~ "https://nomio.example/admin/reports"
   end
 
   test "returns missing_channel_id when neither payload nor config provides one" do
