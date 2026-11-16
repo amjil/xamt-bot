@@ -174,6 +174,49 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     assert body["body"] =~ "https://nomio.example/admin/reports"
   end
 
+  test "forwards report.updated with decision details", %{bot: bot} do
+    test_pid = self()
+    channel_id = bot.config["default_channel_id"]
+
+    stub_xamt(fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      send(test_pid, {:xamt_body, Jason.decode!(body)})
+      Req.Test.json(conn, %{ok: true, data: %{id: Ecto.UUID.generate()}})
+    end)
+
+    event =
+      insert_event(
+        bot,
+        %{
+          "data" => %{
+            "report_scope" => "content",
+            "status" => "resolved",
+            "target_type" => "article",
+            "target_title" => "Handled article",
+            "reason" => "spam",
+            "reporter_display_name" => "carol",
+            "decision" => %{
+              "action" => "dismiss",
+              "reviewer_display_name" => "admin"
+            },
+            "admin_url" => "https://nomio.example/admin/reports",
+            "destination" => %{"channel_id" => channel_id}
+          }
+        },
+        "report.updated"
+      )
+
+    assert {:ok, _} = NomioReview.handle_event(bot, event)
+    assert_received {:xamt_body, body}
+    assert body["nonce"] == "nomio_report:#{event.external_event_id}"
+    assert body["body"] =~ "**[Nomio Report Update]** Handled article"
+    assert body["body"] =~ "Decision:"
+    assert body["body"] =~ "Dismissed"
+    assert body["body"] =~ "Moderator:"
+    assert body["body"] =~ "admin"
+    assert body["body"] =~ "Resolved"
+  end
+
   test "returns missing_channel_id when neither payload nor config provides one" do
     bot = Fixtures.bot_instance_fixture(%{"handler_key" => "nomio_review", "config" => %{}})
     event = insert_event(bot, %{"data" => %{"content" => %{"title" => "No channel"}}})

@@ -20,7 +20,9 @@ defmodule XamtBot.Handlers.NomioReview do
 
   @report_events [
     "report.created",
-    "nomio.report.created"
+    "report.updated",
+    "nomio.report.created",
+    "nomio.report.updated"
   ]
 
   @impl true
@@ -55,7 +57,7 @@ defmodule XamtBot.Handlers.NomioReview do
       body =
         case kind do
           :review -> format_review_message(event.event_type, data, content)
-          :report -> format_report_message(data)
+          :report -> format_report_message(event.event_type, data)
         end
 
       nonce = "nomio_#{kind}:#{event.external_event_id}"
@@ -152,7 +154,8 @@ defmodule XamtBot.Handlers.NomioReview do
     |> Enum.join("\n")
   end
 
-  defp format_report_message(data) do
+  defp format_report_message(event_type, data) do
+    decision = Map.get(data, "decision") || %{}
     target_type = Map.get(data, "target_type") || "content"
     title = Map.get(data, "target_title") || humanize_target_type(target_type)
     scope = Map.get(data, "report_scope") || "content"
@@ -163,11 +166,32 @@ defmodule XamtBot.Handlers.NomioReview do
     content_url = Map.get(data, "content_url")
     status = Map.get(data, "status") || "pending"
 
+    headline =
+      case event_type do
+        "report.updated" -> "**[Nomio Report Update]** #{title}"
+        "nomio.report.updated" -> "**[Nomio Report Update]** #{title}"
+        _ -> "**[Nomio Report]** #{title}"
+      end
+
+    decision_line =
+      case Map.get(decision, "action") do
+        nil -> nil
+        action -> "- **Decision:** #{humanize_report_action(action)}"
+      end
+
+    reviewer_line =
+      case Map.get(decision, "reviewer_display_name") do
+        nil -> nil
+        name -> "- **Moderator:** #{name}"
+      end
+
     [
-      "**[Nomio Report]** #{title}",
+      headline,
       "- **Scope:** #{humanize_scope(scope)}",
       "- **Target:** #{humanize_target_type(target_type)}",
       "- **Status:** #{humanize_status(status)}",
+      decision_line,
+      reviewer_line,
       "- **Reason:** #{reason}",
       "- **Reported by:** #{reporter}",
       if(details, do: "- **Details:** #{details}"),
@@ -177,6 +201,21 @@ defmodule XamtBot.Handlers.NomioReview do
     |> Enum.reject(&is_nil/1)
     |> Enum.join("\n")
   end
+
+  defp humanize_report_action(action) when is_binary(action) do
+    case String.downcase(String.trim(action)) do
+      "dismiss" -> "Dismissed"
+      "resolved" -> "Resolved"
+      "reject" -> "Rejected"
+      "rejected" -> "Rejected"
+      "reviewing" -> "Marked reviewing"
+      "remove_content" -> "Content removed"
+      "ban_user" -> "User banned"
+      other -> other
+    end
+  end
+
+  defp humanize_report_action(action), do: to_string(action)
 
   defp status_for_event("review.completed"), do: "completed"
   defp status_for_event("review.updated"), do: "updated"
