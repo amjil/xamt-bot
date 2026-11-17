@@ -46,16 +46,21 @@ defmodule XamtBotWeb.WebhookController do
 
   @doc """
   POST /webhooks/nomio/reviews
+  POST /webhooks/nomio/reviews/:external_bot_id
 
   Point Nomio's `XAMT_BOT_BASE_URL` at this service root. Nomio appends this
   path and signs with `XAMT_SERVICE_KEY_ID` / `XAMT_SERVICE_SECRET`.
+
+  Optional `:external_bot_id` selects a specific `nomio_review` bot instance;
+  without it, the oldest active `nomio_review` instance is used.
   """
-  def nomio_reviews(conn, _params) do
+  def nomio_reviews(conn, params) do
     raw_body = Map.get(conn.assigns, :raw_body) || ""
     key_id = first_header(conn, "x-nomio-key-id")
     timestamp = first_header(conn, "x-nomio-timestamp")
     signature = first_header(conn, "x-nomio-signature")
     event_id = first_header(conn, "x-nomio-event-id")
+    external_bot_id = Map.get(params, "external_bot_id")
 
     with :ok <- require_nomio_headers(key_id, timestamp, signature, event_id),
          :ok <- Nomio.verify_request(raw_body, key_id, timestamp, signature),
@@ -65,7 +70,7 @@ defmodule XamtBotWeb.WebhookController do
         |> put_status(:accepted)
         |> json(%{ok: true, result: "connectivity_ok", event_id: event_id})
       else
-        accept_nomio_delivery(conn, event_id, payload)
+        accept_nomio_delivery(conn, event_id, payload, external_bot_id)
       end
     else
       error ->
@@ -73,10 +78,10 @@ defmodule XamtBotWeb.WebhookController do
     end
   end
 
-  defp accept_nomio_delivery(conn, event_id, payload) do
+  defp accept_nomio_delivery(conn, event_id, payload, external_bot_id) do
     event_type = resolve_nomio_event_type(payload)
 
-    with {:ok, bot} <- Nomio.fetch_review_bot(),
+    with {:ok, bot} <- Nomio.fetch_review_bot(external_bot_id),
          {:ok, result, event} <-
            Events.accept_delivery(bot, %{
              external_event_id: event_id,
@@ -128,8 +133,8 @@ defmodule XamtBotWeb.WebhookController do
   end
 
   defp connectivity_test?(payload) when is_map(payload) do
-    data = Map.get(payload, "data") || %{}
-    Map.get(data, "operation") == "connectivity_test"
+    data = Map.get(payload, "data")
+    is_map(data) and Map.get(data, "operation") == "connectivity_test"
   end
 
   defp resolve_nomio_event_type(payload) when is_map(payload) do

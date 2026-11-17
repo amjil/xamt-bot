@@ -108,6 +108,65 @@ defmodule XamtBotWeb.NomioWebhookControllerTest do
     assert length(all_enqueued(worker: XamtBot.Workers.EventProcessor)) == 1
   end
 
+  test "routes to a specific nomio_review bot via external_bot_id", %{conn: conn, bot: bot} do
+    _other =
+      Fixtures.bot_instance_fixture(%{
+        "handler_key" => "nomio_review",
+        "name" => "Other Nomio Bot",
+        "config" => %{"default_channel_id" => Ecto.UUID.generate()}
+      })
+
+    event_id = "evt_" <> Ecto.UUID.generate()
+    payload = review_created_payload(event_id)
+    body = Jason.encode!(payload)
+    {ts, sig} = sign(body)
+
+    conn =
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("x-nomio-key-id", @key_id)
+      |> put_req_header("x-nomio-timestamp", ts)
+      |> put_req_header("x-nomio-signature", sig)
+      |> put_req_header("x-nomio-event-id", event_id)
+      |> post(~p"/webhooks/nomio/reviews/#{bot.external_bot_id}", body)
+
+    assert %{"ok" => true, "result" => "queued", "event_id" => ^event_id} =
+             json_response(conn, 202)
+
+    assert length(all_enqueued(worker: XamtBot.Workers.EventProcessor)) == 1
+  end
+
+  test "rejects unknown key_id with unknown_key_id when multi-key map is configured", %{
+    conn: conn
+  } do
+    previous = Application.get_env(:xamt_bot, XamtBot.Nomio)
+
+    on_exit(fn ->
+      Application.put_env(:xamt_bot, XamtBot.Nomio, previous)
+    end)
+
+    Application.put_env(:xamt_bot, XamtBot.Nomio,
+      service_key_id: nil,
+      service_secret: nil,
+      service_keys: %{"nomio-v1" => @secret, "nomio-v2" => "other-secret"}
+    )
+
+    event_id = Ecto.UUID.generate()
+    body = Jason.encode!(review_created_payload(event_id))
+    ts = Integer.to_string(System.system_time(:second))
+
+    conn =
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("x-nomio-key-id", "nomio-v3")
+      |> put_req_header("x-nomio-timestamp", ts)
+      |> put_req_header("x-nomio-signature", "sha256=00")
+      |> put_req_header("x-nomio-event-id", event_id)
+      |> post(~p"/webhooks/nomio/reviews", body)
+
+    assert %{"ok" => false, "error" => "unknown_key_id"} = json_response(conn, 401)
+  end
+
   defp sign(body) do
     ts = Integer.to_string(System.system_time(:second))
     {ts, Signature.sign(body, ts, @secret)}

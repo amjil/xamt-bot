@@ -33,6 +33,10 @@ defmodule XamtBot.Audit do
     |> Repo.update()
   end
 
+  # Far above XamtClient receive_timeout (10s). Allows reclaim after OOM/crash
+  # left a zombie `pending` row that would otherwise block Oban retries forever.
+  @pending_stale_seconds 60
+
   @doc """
   Atomically claims an outbound idempotency slot as `pending`.
 
@@ -40,9 +44,13 @@ defmodule XamtBot.Audit do
   - `{:ok, :claimed, record}` when this caller owns the in-flight request
   - `{:ok, :replayed, record}` when a prior call already succeeded
   - `{:error, :in_flight}` when another caller currently holds `pending`
+
+  Failed rows and stale `pending` rows (updated_at older than
+  #{@pending_stale_seconds}s) may be reclaimed.
   """
   def claim_outbound(attrs) do
     now = DateTime.utc_now()
+    stale_cutoff = DateTime.add(now, -@pending_stale_seconds, :second)
     bot_instance_id = Map.fetch!(attrs, :bot_instance_id)
     idempotency_key = Map.fetch!(attrs, :idempotency_key)
     operation = Map.fetch!(attrs, :operation)
@@ -57,7 +65,7 @@ defmodule XamtBot.Audit do
 
     conflict_query =
       from(o in OutboundRequest,
-        where: o.status == "failed",
+        where: o.status == "failed" or (o.status == "pending" and o.updated_at < ^stale_cutoff),
         update: [
           set: [
             status: "pending",

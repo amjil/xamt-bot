@@ -19,6 +19,10 @@ defmodule Mix.Tasks.XamtBot.Register do
   When `--channel-id` is set, it is stored in `config["default_channel_id"]`
   (used by handlers such as `nomio_review` when the payload omits a channel).
 
+  Omitting `--channel-id` preserves any existing `config` on update (so rotating
+  secrets alone will not wipe `default_channel_id`). Passing an empty
+  `--channel-id` clears `default_channel_id` while keeping other config keys.
+
   Secrets are stored for runtime use and must never be logged.
   """
 
@@ -53,15 +57,19 @@ defmodule Mix.Tasks.XamtBot.Register do
       Mix.raise("missing required options: #{Enum.map_join(missing, ", ", &"--#{dash(&1)}")}")
     end
 
+    external_bot_id = Keyword.fetch!(opts, :external_bot_id)
+    existing = XamtBot.Bots.get_instance_by_external_id(external_bot_id)
+    base_config = (existing && existing.config) || %{}
+
     config =
       case Keyword.get(opts, :channel_id) do
-        nil -> %{}
-        "" -> %{}
-        channel_id -> %{"default_channel_id" => channel_id}
+        nil -> base_config
+        "" -> Map.delete(base_config, "default_channel_id")
+        channel_id -> Map.put(base_config, "default_channel_id", channel_id)
       end
 
     attrs = %{
-      "external_bot_id" => Keyword.fetch!(opts, :external_bot_id),
+      "external_bot_id" => external_bot_id,
       "name" => Keyword.fetch!(opts, :name),
       "handler_key" => Keyword.get(opts, :handler, "echo"),
       "signing_secret" => Keyword.fetch!(opts, :signing_secret),

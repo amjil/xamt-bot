@@ -1,8 +1,12 @@
 defmodule XamtBot.AuditTest do
   use XamtBot.DataCase, async: true
 
+  import Ecto.Query
+
   alias XamtBot.Audit
+  alias XamtBot.Audit.OutboundRequest
   alias XamtBot.Fixtures
+  alias XamtBot.Repo
 
   setup do
     bot = Fixtures.bot_instance_fixture()
@@ -54,5 +58,29 @@ defmodule XamtBot.AuditTest do
 
     assert {:ok, :claimed, reclaimed} = Audit.claim_outbound(failed_attrs)
     assert reclaimed.status == "pending"
+  end
+
+  test "claim_outbound reclaims stale pending locks", %{bot: bot} do
+    key = "nonce-stale-#{System.unique_integer([:positive])}"
+
+    attrs = %{
+      bot_instance_id: bot.id,
+      idempotency_key: key,
+      operation: "messages.create",
+      target_id: Ecto.UUID.generate()
+    }
+
+    assert {:ok, :claimed, pending} = Audit.claim_outbound(attrs)
+
+    stale_at = DateTime.add(DateTime.utc_now(), -120, :second)
+
+    {1, _} =
+      from(o in OutboundRequest, where: o.id == ^pending.id)
+      |> Repo.update_all(set: [updated_at: stale_at])
+
+    assert {:ok, :claimed, reclaimed} = Audit.claim_outbound(attrs)
+    assert reclaimed.id == pending.id
+    assert reclaimed.status == "pending"
+    assert DateTime.compare(reclaimed.updated_at, stale_at) == :gt
   end
 end

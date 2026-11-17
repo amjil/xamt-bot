@@ -44,11 +44,38 @@ end
 nomio_key_id = System.get_env("XAMT_SERVICE_KEY_ID")
 nomio_secret = System.get_env("XAMT_SERVICE_SECRET")
 
-if nomio_key_id || nomio_secret do
+# Optional multi-key map for zero-downtime rotation.
+# Accepts JSON `{"nomio-v1":"sec1","nomio-v2":"sec2"}` or `key=value,key=value`.
+nomio_keys =
+  case System.get_env("XAMT_SERVICE_KEYS") do
+    nil ->
+      %{}
+
+    "" ->
+      %{}
+
+    raw ->
+      case Jason.decode(raw) do
+        {:ok, map} when is_map(map) ->
+          Map.new(map, fn {k, v} -> {to_string(k), to_string(v)} end)
+
+        _ ->
+          raw
+          |> String.split(",", trim: true)
+          |> Enum.reduce(%{}, fn pair, acc ->
+            case String.split(pair, "=", parts: 2) do
+              [k, v] -> Map.put(acc, String.trim(k), String.trim(v))
+              _ -> acc
+            end
+          end)
+      end
+  end
+
+if nomio_key_id || nomio_secret || map_size(nomio_keys) > 0 do
   config :xamt_bot, XamtBot.Nomio,
     service_key_id: nomio_key_id || "nomio-v1",
     service_secret: nomio_secret,
-    service_keys: %{}
+    service_keys: nomio_keys
 end
 
 if config_env() == :prod do

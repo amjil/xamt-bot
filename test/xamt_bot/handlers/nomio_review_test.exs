@@ -223,6 +223,36 @@ defmodule XamtBot.Handlers.NomioReviewTest do
     assert {:error, :missing_channel_id} = NomioReview.handle_event(bot, event)
   end
 
+  test "tolerates string content/decision/destination without BadMapError", %{bot: bot} do
+    test_pid = self()
+    channel_id = bot.config["default_channel_id"]
+
+    stub_xamt(fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      send(test_pid, {:xamt_body, Jason.decode!(body)})
+      Req.Test.json(conn, %{ok: true, data: %{id: Ecto.UUID.generate()}})
+    end)
+
+    event =
+      insert_event(bot, %{
+        "data" => %{
+          "title" => "Flat payload review",
+          "status" => "pending",
+          "content" => "这是一段待审核文本",
+          "decision" => "approved",
+          "destination" => "not-a-map",
+          "channel_id" => channel_id
+        }
+      })
+
+    assert {:ok, meta} = NomioReview.handle_event(bot, event)
+    assert meta["channel_id"] == channel_id
+
+    assert_received {:xamt_body, body}
+    assert body["body"] =~ "**[Nomio Review]** Flat payload review"
+    assert body["body"] =~ "这是一段待审核文本"
+  end
+
   test "ignores unsupported event types", %{bot: bot} do
     event = insert_event(bot, %{}, "message.created")
     assert {:ignored, :unsupported_event} = NomioReview.handle_event(bot, event)
