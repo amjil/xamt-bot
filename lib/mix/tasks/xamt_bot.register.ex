@@ -23,6 +23,9 @@ defmodule Mix.Tasks.XamtBot.Register do
   secrets alone will not wipe `default_channel_id`). Passing an empty
   `--channel-id` clears `default_channel_id` while keeping other config keys.
 
+  Omitting `--handler` / `--status` on update likewise preserves the existing
+  `handler_key` / `status` (defaults for new instances: `echo` / `active`).
+
   Secrets are stored for runtime use and must never be logged.
   """
 
@@ -71,10 +74,10 @@ defmodule Mix.Tasks.XamtBot.Register do
     attrs = %{
       "external_bot_id" => external_bot_id,
       "name" => Keyword.fetch!(opts, :name),
-      "handler_key" => Keyword.get(opts, :handler, "echo"),
+      "handler_key" => Keyword.get(opts, :handler) || (existing && existing.handler_key) || "echo",
       "signing_secret" => Keyword.fetch!(opts, :signing_secret),
       "api_token" => Keyword.fetch!(opts, :api_token),
-      "status" => Keyword.get(opts, :status, "active"),
+      "status" => Keyword.get(opts, :status) || (existing && existing.status) || "active",
       "config" => config
     }
 

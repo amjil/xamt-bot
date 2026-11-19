@@ -26,6 +26,8 @@ defmodule XamtBot.Bots do
     end
   end
 
+  def get_instance_by_external_id(_), do: nil
+
   @doc """
   Returns the first active bot registered for the given handler key.
   """

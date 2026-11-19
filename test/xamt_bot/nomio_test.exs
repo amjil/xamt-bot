@@ -65,4 +65,8 @@ defmodule XamtBot.NomioTest do
 
     assert {:error, :bot_disabled} = Nomio.fetch_review_bot(bot.external_bot_id)
   end
+
+  test "fetch_review_bot returns bot_not_found for non-uuid external_bot_id" do
+    assert {:error, :bot_not_found} = Nomio.fetch_review_bot("not-a-uuid")
+  end
 end

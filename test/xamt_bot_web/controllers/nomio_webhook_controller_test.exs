@@ -136,6 +136,48 @@ defmodule XamtBotWeb.NomioWebhookControllerTest do
     assert length(all_enqueued(worker: XamtBot.Workers.EventProcessor)) == 1
   end
 
+  test "returns 404 for non-uuid external bot ids on nomio path", %{conn: conn} do
+    event_id = "evt_" <> Ecto.UUID.generate()
+    payload = review_created_payload(event_id)
+    body = Jason.encode!(payload)
+    {ts, sig} = sign(body)
+
+    conn =
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("x-nomio-key-id", @key_id)
+      |> put_req_header("x-nomio-timestamp", ts)
+      |> put_req_header("x-nomio-signature", sig)
+      |> put_req_header("x-nomio-event-id", event_id)
+      |> post(~p"/webhooks/nomio/reviews/not-a-uuid", body)
+
+    assert %{"ok" => false, "error" => "bot_not_found"} = json_response(conn, 404)
+  end
+
+  test "falls back when event_type is blank", %{conn: conn} do
+    event_id = "evt_" <> Ecto.UUID.generate()
+
+    payload =
+      review_created_payload(event_id)
+      |> Map.put("event_type", "")
+      |> Map.put("type", "review.created")
+
+    body = Jason.encode!(payload)
+    {ts, sig} = sign(body)
+
+    conn =
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("x-nomio-key-id", @key_id)
+      |> put_req_header("x-nomio-timestamp", ts)
+      |> put_req_header("x-nomio-signature", sig)
+      |> put_req_header("x-nomio-event-id", event_id)
+      |> post(~p"/webhooks/nomio/reviews", body)
+
+    assert %{"ok" => true, "result" => "queued", "event_id" => ^event_id} =
+             json_response(conn, 202)
+  end
+
   test "rejects unknown key_id with unknown_key_id when multi-key map is configured", %{
     conn: conn
   } do

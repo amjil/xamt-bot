@@ -121,10 +121,10 @@ defmodule XamtBot.Handlers.NomioReview do
         present_str(Map.get(data, "content_url"))
 
     summary =
-      present_str(Map.get(content, "summary")) ||
+        present_str(Map.get(content, "summary")) ||
         present_str(Map.get(data, "summary")) ||
         present_str(Map.get(decision, "reason_summary")) ||
-        content_text_fallback(raw_content)
+        present_str(raw_content)
 
     headline =
       case event_type do
@@ -274,7 +274,13 @@ defmodule XamtBot.Handlers.NomioReview do
   defp humanize_decision(action) when is_atom(action) or is_number(action), do: to_string(action)
   defp humanize_decision(_), do: nil
 
-  defp humanize_scope("discover"), do: "Discover"
+  defp humanize_scope(scope) when is_binary(scope) do
+    case String.downcase(String.trim(scope)) do
+      "discover" -> "Discover"
+      _ -> "Content"
+    end
+  end
+
   defp humanize_scope(_), do: "Content"
 
   defp humanize_target_type(type) when is_binary(type) do
@@ -304,13 +310,4 @@ defmodule XamtBot.Handlers.NomioReview do
   end
 
   defp present_str(_), do: nil
-
-  defp content_text_fallback(text) when is_binary(text) do
-    case String.trim(text) do
-      "" -> nil
-      trimmed -> trimmed
-    end
-  end
-
-  defp content_text_fallback(_), do: nil
 end

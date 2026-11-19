@@ -107,11 +107,10 @@ defmodule XamtBotWeb.WebhookController do
   end
 
   defp fetch_bot(external_bot_id) do
-    with {:ok, valid_uuid} <- Ecto.UUID.cast(external_bot_id),
-         %Bots.BotInstance{} = bot <- Bots.get_instance_by_external_id(valid_uuid) do
-      {:ok, bot}
-    else
-      _ -> {:error, :not_found}
+    # UUID validation is centralized in Bots.get_instance_by_external_id/1.
+    case Bots.get_instance_by_external_id(external_bot_id) do
+      %Bots.BotInstance{} = bot -> {:ok, bot}
+      nil -> {:error, :not_found}
     end
   end
 
@@ -138,9 +137,11 @@ defmodule XamtBotWeb.WebhookController do
   end
 
   defp resolve_nomio_event_type(payload) when is_map(payload) do
-    Map.get(payload, "event_type") ||
-      Map.get(payload, "type") ||
-      "review.updated"
+    cond do
+      present?(v = Map.get(payload, "event_type")) -> String.trim(v)
+      present?(v = Map.get(payload, "type")) -> String.trim(v)
+      true -> "review.updated"
+    end
   end
 
   defp decode_payload(_conn, "") do

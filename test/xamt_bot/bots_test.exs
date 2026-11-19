@@ -42,7 +42,13 @@ defmodule XamtBot.BotsTest do
     assert Bots.list_instances() |> Enum.count(&(&1.external_bot_id == external_bot_id)) == 1
   end
 
-  test "register-style config merge preserves default_channel_id when channel_id omitted" do
+  test "get_instance_by_external_id returns nil for non-uuid values" do
+    assert is_nil(Bots.get_instance_by_external_id("not-a-uuid"))
+    assert is_nil(Bots.get_instance_by_external_id(""))
+    assert is_nil(Bots.get_instance_by_external_id(nil))
+  end
+
+  test "register-style merge preserves config, handler_key, and status when omitted" do
     external_bot_id = Ecto.UUID.generate()
     channel_id = Ecto.UUID.generate()
 
@@ -60,13 +66,13 @@ defmodule XamtBot.BotsTest do
     existing = Bots.get_instance_by_external_id(external_bot_id)
     base_config = (existing && existing.config) || %{}
 
-    # Mimic mix xamt_bot.register without --channel-id
+    # Mimic mix xamt_bot.register without --channel-id / --handler / --status
     assert {:ok, second} =
              Bots.upsert_instance(%{
                "external_bot_id" => external_bot_id,
                "name" => "Nomio Review",
-               "handler_key" => "nomio_review",
-               "status" => "active",
+               "handler_key" => existing.handler_key || "echo",
+               "status" => existing.status || "active",
                "signing_secret" => "whsec_rotated",
                "api_token" => "token_rotated",
                "config" => base_config
@@ -74,6 +80,8 @@ defmodule XamtBot.BotsTest do
 
     assert second.id == first.id
     assert second.config["default_channel_id"] == channel_id
+    assert second.handler_key == "nomio_review"
+    assert second.status == "active"
     assert second.signing_secret == "whsec_rotated"
   end
 end
