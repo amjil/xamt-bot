@@ -3,6 +3,6 @@ defmodule XamtBotWeb.PageControllerTest do
 
   test "GET /", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "Peace of mind from prototype to production"
+    assert %{"ok" => true, "service" => "xamt-bot"} = json_response(conn, 200)
   end
 end

@@ -36,6 +36,28 @@ defmodule XamtBot.NomioTest do
              Nomio.verify_request("{}", "nomio-v1", "1", "sha256=00")
   end
 
+  test "verify_request returns not_configured when service_keys only contain blanks" do
+    Application.put_env(:xamt_bot, XamtBot.Nomio,
+      service_key_id: nil,
+      service_secret: nil,
+      service_keys: %{"nomio-v1" => "", "nomio-v2" => "   "}
+    )
+
+    assert {:error, :not_configured} =
+             Nomio.verify_request("{}", "nomio-v1", "1", "sha256=00")
+  end
+
+  test "verify_request returns missing_key_id for blank key id" do
+    Application.put_env(:xamt_bot, XamtBot.Nomio,
+      service_key_id: "nomio-v1",
+      service_secret: "secret",
+      service_keys: %{}
+    )
+
+    assert {:error, :missing_key_id} =
+             Nomio.verify_request("{}", "", "1", "sha256=00")
+  end
+
   test "fetch_review_bot can target a specific external_bot_id" do
     first =
       Fixtures.bot_instance_fixture(%{

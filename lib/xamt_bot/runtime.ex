@@ -40,14 +40,14 @@ defmodule XamtBot.Runtime do
 
   defp dispatch(%BotInstance{} = bot, %EventInbox{} = event) do
     with {:ok, handler} <- Registry.fetch(bot.handler_key),
+         {:ok, event} <- Events.mark_processing(event),
          {:ok, log} <-
            Audit.start_execution(%{
              bot_instance_id: bot.id,
              event_inbox_id: event.id,
              handler_key: bot.handler_key,
              metadata: %{"event_type" => event.event_type}
-           }),
-         {:ok, _} <- Events.mark_processing(event) do
+           }) do
       started = System.monotonic_time(:millisecond)
 
       try do

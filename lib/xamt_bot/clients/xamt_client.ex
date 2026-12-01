@@ -176,8 +176,9 @@ defmodule XamtBot.Clients.XamtClient do
 
           {:ok, %{status: status, body: body, request_id: request_id}}
 
-        {:ok, %Req.Response{status: status, body: body}} ->
+        {:ok, %Req.Response{status: status, body: body, headers: resp_headers}} ->
           duration = System.monotonic_time(:millisecond) - start
+          request_id = header_value(resp_headers, "x-request-id")
           error = normalize_error(status, body)
 
           _ =
@@ -188,7 +189,7 @@ defmodule XamtBot.Clients.XamtClient do
               target_id,
               "failed",
               status,
-              nil,
+              request_id,
               %{
                 "duration_ms" => duration,
                 "error" => error_code(error)

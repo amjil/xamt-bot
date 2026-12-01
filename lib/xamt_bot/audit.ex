@@ -114,13 +114,55 @@ defmodule XamtBot.Audit do
   end
 
   def remember_outbound(attrs) do
-    %OutboundRequest{}
-    |> OutboundRequest.changeset(attrs)
-    |> Repo.insert(
-      on_conflict: {:replace, [:status, :response_code, :request_id, :metadata, :updated_at]},
-      conflict_target: [:bot_instance_id, :idempotency_key],
-      returning: true
-    )
+    now = DateTime.utc_now()
+    status = Map.fetch!(attrs, :status)
+    response_code = Map.get(attrs, :response_code)
+    request_id = Map.get(attrs, :request_id)
+    metadata = Map.get(attrs, :metadata, %{})
+    bot_instance_id = Map.fetch!(attrs, :bot_instance_id)
+    idempotency_key = Map.fetch!(attrs, :idempotency_key)
+
+    conflict_query =
+      from(o in OutboundRequest,
+        where: o.status != "succeeded",
+        update: [
+          set: [
+            status: ^status,
+            response_code: ^response_code,
+            request_id: ^request_id,
+            metadata: ^metadata,
+            updated_at: ^now
+          ]
+        ]
+      )
+
+    case %OutboundRequest{}
+         |> OutboundRequest.changeset(attrs)
+         |> Repo.insert(
+           on_conflict: conflict_query,
+           conflict_target: [:bot_instance_id, :idempotency_key],
+           returning: true,
+           stale_error_field: :status
+         ) do
+      {:ok, record} ->
+        {:ok, record}
+
+      {:error, %Ecto.Changeset{errors: errors} = changeset} ->
+        if stale_status_error?(errors) do
+          case get_outbound(bot_instance_id, idempotency_key) do
+            %{status: "succeeded"} = existing ->
+              {:ok, existing}
+
+            existing when not is_nil(existing) ->
+              {:ok, existing}
+
+            nil ->
+              {:error, changeset}
+          end
+        else
+          {:error, changeset}
+        end
+    end
   end
 
   def get_outbound(bot_instance_id, idempotency_key) do

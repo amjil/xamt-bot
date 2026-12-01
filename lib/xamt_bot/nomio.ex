@@ -106,12 +106,16 @@ defmodule XamtBot.Nomio do
 
   defp configured? do
     has_single = is_binary(service_secret()) and String.trim(service_secret()) != ""
-    has_map = is_map(service_keys()) and map_size(service_keys()) > 0
+
+    has_map =
+      is_map(service_keys()) and
+        Enum.any?(service_keys(), fn {_k, v} -> is_binary(v) and String.trim(v) != "" end)
+
     has_single or has_map
   end
 
-  defp require_present(value, _reason) when is_binary(value) do
-    if String.trim(value) != "", do: :ok, else: {:error, :missing_headers}
+  defp require_present(value, reason) when is_binary(value) do
+    if String.trim(value) != "", do: :ok, else: {:error, reason}
   end
 
   defp require_present(_, reason), do: {:error, reason}

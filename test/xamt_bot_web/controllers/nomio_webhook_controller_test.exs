@@ -1,5 +1,5 @@
 defmodule XamtBotWeb.NomioWebhookControllerTest do
-  use XamtBotWeb.ConnCase, async: true
+  use XamtBotWeb.ConnCase, async: false
 
   alias XamtBot.Events.Signature
   alias XamtBot.Fixtures

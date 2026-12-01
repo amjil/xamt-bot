@@ -60,6 +60,35 @@ defmodule XamtBot.AuditTest do
     assert reclaimed.status == "pending"
   end
 
+  test "remember_outbound does not overwrite a succeeded row", %{bot: bot} do
+    key = "nonce-mono-#{System.unique_integer([:positive])}"
+
+    attrs = %{
+      bot_instance_id: bot.id,
+      idempotency_key: key,
+      operation: "messages.create",
+      target_id: Ecto.UUID.generate()
+    }
+
+    assert {:ok, :claimed, _} = Audit.claim_outbound(attrs)
+
+    assert {:ok, succeeded} =
+             Audit.remember_outbound(
+               Map.merge(attrs, %{status: "succeeded", response_code: 200, request_id: "req-1"})
+             )
+
+    assert succeeded.status == "succeeded"
+
+    assert {:ok, kept} =
+             Audit.remember_outbound(
+               Map.merge(attrs, %{status: "failed", response_code: 500, request_id: "req-2"})
+             )
+
+    assert kept.status == "succeeded"
+    assert kept.response_code == 200
+    assert kept.request_id == "req-1"
+  end
+
   test "claim_outbound reclaims stale pending locks", %{bot: bot} do
     key = "nonce-stale-#{System.unique_integer([:positive])}"
 

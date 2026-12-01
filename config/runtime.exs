@@ -20,21 +20,38 @@ if System.get_env("PHX_SERVER") do
   config :xamt_bot, XamtBotWeb.Endpoint, server: true
 end
 
+# Empty strings are truthy in Elixir; treat blank/invalid values as missing.
+parse_int_env = fn key, default ->
+  case System.get_env(key) do
+    nil ->
+      default
+
+    raw ->
+      case Integer.parse(String.trim(raw)) do
+        {n, ""} -> n
+        _ -> default
+      end
+  end
+end
+
 # Default port 4003 so local Xamt (:4000) and xamt-bot can run side by side.
-config :xamt_bot, XamtBotWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4003"))]
+# Keep test.exs port (4002) intact — that env manages its own Endpoint http config.
+if config_env() != :test do
+  config :xamt_bot, XamtBotWeb.Endpoint,
+    http: [port: parse_int_env.("PORT", 4003)]
+end
 
 if xamt_base_url = System.get_env("XAMT_BASE_URL") do
   config :xamt_bot, XamtBot.Clients.XamtClient, base_url: xamt_base_url
 end
 
-if tolerance = System.get_env("WEBHOOK_TIMESTAMP_TOLERANCE") do
+if System.get_env("WEBHOOK_TIMESTAMP_TOLERANCE") do
   config :xamt_bot, XamtBot.Events.Signature,
-    timestamp_tolerance_seconds: String.to_integer(tolerance)
+    timestamp_tolerance_seconds: parse_int_env.("WEBHOOK_TIMESTAMP_TOLERANCE", 300)
 end
 
-if concurrency = System.get_env("OBAN_QUEUE_CONCURRENCY") do
-  config :xamt_bot, Oban, queues: [bot_events: String.to_integer(concurrency)]
+if System.get_env("OBAN_QUEUE_CONCURRENCY") do
+  config :xamt_bot, Oban, queues: [bot_events: parse_int_env.("OBAN_QUEUE_CONCURRENCY", 10)]
 end
 
 if ops_token = System.get_env("OPS_TOKEN") do
@@ -91,7 +108,7 @@ if config_env() == :prod do
   config :xamt_bot, XamtBot.Repo,
     # ssl: true,
     url: database_url,
-    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
+    pool_size: parse_int_env.("POOL_SIZE", 10),
     # For machines with several cores, consider starting multiple pools of `pool_size`
     # pool_count: 4,
     socket_options: maybe_ipv6
@@ -120,7 +137,7 @@ if config_env() == :prod do
       # See the documentation on https://hexdocs.pm/bandit/Bandit.html#t:options/0
       # for details about using IPv6 vs IPv4 and loopback vs public addresses.
       ip: {0, 0, 0, 0, 0, 0, 0, 0},
-      port: String.to_integer(System.get_env("PORT") || "4003")
+      port: parse_int_env.("PORT", 4003)
     ],
     secret_key_base: secret_key_base
 

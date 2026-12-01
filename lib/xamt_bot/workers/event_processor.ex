@@ -22,12 +22,16 @@ defmodule XamtBot.Workers.EventProcessor do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"event_inbox_id" => event_inbox_id}}) do
-    event = Events.get_event!(event_inbox_id)
+    case Events.get_event(event_inbox_id) do
+      nil ->
+        {:cancel, :event_missing}
 
-    case Runtime.process_event(event) do
-      {:ok, _} -> :ok
-      {:cancel, reason} -> {:cancel, reason}
-      {:error, reason} -> {:error, reason}
+      event ->
+        case Runtime.process_event(event) do
+          {:ok, _} -> :ok
+          {:cancel, reason} -> {:cancel, reason}
+          {:error, reason} -> {:error, reason}
+        end
     end
   end
 end

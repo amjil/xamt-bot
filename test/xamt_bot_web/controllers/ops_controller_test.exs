@@ -1,5 +1,5 @@
 defmodule XamtBotWeb.OpsControllerTest do
-  use XamtBotWeb.ConnCase, async: true
+  use XamtBotWeb.ConnCase, async: false
 
   alias XamtBot.Events
   alias XamtBot.Fixtures

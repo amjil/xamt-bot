@@ -21,25 +21,35 @@ defmodule XamtBot.Handlers.Echo do
   end
 
   defp handle_message_created(bot, event) do
-    payload = event.payload || %{}
-    data = Map.get(payload, "data") || %{}
-    message = Map.get(payload, "message") || %{}
+    payload = as_map(event.payload)
+    data = as_map(Map.get(payload, "data"))
+    message = as_map(Map.get(payload, "message"))
+    author = as_map(Map.get(data, "author") || Map.get(message, "author"))
 
-    author = Map.get(data, "author") || Map.get(message, "author") || %{}
     author_type = Map.get(author, "type") || Map.get(author, :type)
-    content = Map.get(data, "content") || Map.get(message, "body") || ""
-    channel_id = Map.get(data, "channel_id") || Map.get(payload, "channel_id")
-    message_id = Map.get(data, "message_id") || Map.get(message, "id")
+
+    content =
+      present_str(Map.get(data, "content")) ||
+        present_str(Map.get(message, "body")) ||
+        ""
+
+    channel_id =
+      present_str(Map.get(data, "channel_id")) ||
+        present_str(Map.get(payload, "channel_id"))
+
+    message_id =
+      present_str(Map.get(data, "message_id")) ||
+        present_str(Map.get(message, "id"))
 
     cond do
       author_type in ["bot", :bot] ->
         {:ignored, :bot_author}
 
-      not is_binary(channel_id) or channel_id == "" ->
+      is_nil(channel_id) ->
         {:error, :missing_channel_id}
 
       true ->
-        body = "Echo: #{normalize_content(content)}"
+        body = "Echo: #{content}"
         nonce = "echo:#{event.external_event_id}"
 
         case XamtClient.create_message(bot, channel_id, %{
@@ -78,7 +88,15 @@ defmodule XamtBot.Handlers.Echo do
     end
   end
 
-  defp normalize_content(nil), do: ""
-  defp normalize_content(content) when is_binary(content), do: String.trim(content)
-  defp normalize_content(other), do: other |> to_string() |> String.trim()
+  defp as_map(value) when is_map(value), do: value
+  defp as_map(_), do: %{}
+
+  defp present_str(val) when is_binary(val) do
+    case String.trim(val) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp present_str(_), do: nil
 end
