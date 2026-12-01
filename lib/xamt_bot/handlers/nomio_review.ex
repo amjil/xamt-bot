@@ -121,7 +121,7 @@ defmodule XamtBot.Handlers.NomioReview do
         present_str(Map.get(data, "content_url"))
 
     summary =
-        present_str(Map.get(content, "summary")) ||
+      present_str(Map.get(content, "summary")) ||
         present_str(Map.get(data, "summary")) ||
         present_str(Map.get(decision, "reason_summary")) ||
         present_str(raw_content)

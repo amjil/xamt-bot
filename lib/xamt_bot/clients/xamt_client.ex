@@ -257,7 +257,6 @@ defmodule XamtBot.Clients.XamtClient do
   defp error_code({:rate_limited, code}), do: code
   defp error_code({:server_error, status, _}), do: "server_error_#{status}"
   defp error_code({:http_error, status, _}), do: "http_error_#{status}"
-  defp error_code(_), do: "unknown"
 
   defp maybe_put_idempotency(opts, nil), do: opts
   defp maybe_put_idempotency(opts, nonce), do: Keyword.put_new(opts, :idempotency_key, nonce)

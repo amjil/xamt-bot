@@ -74,7 +74,8 @@ defmodule Mix.Tasks.XamtBot.Register do
     attrs = %{
       "external_bot_id" => external_bot_id,
       "name" => Keyword.fetch!(opts, :name),
-      "handler_key" => Keyword.get(opts, :handler) || (existing && existing.handler_key) || "echo",
+      "handler_key" =>
+        Keyword.get(opts, :handler) || (existing && existing.handler_key) || "echo",
       "signing_secret" => Keyword.fetch!(opts, :signing_secret),
       "api_token" => Keyword.fetch!(opts, :api_token),
       "status" => Keyword.get(opts, :status) || (existing && existing.status) || "active",

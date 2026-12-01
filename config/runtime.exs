@@ -16,11 +16,15 @@ import Config
 #
 # Alternatively, you can use `mix phx.gen.release` to generate a `bin/server`
 # script that automatically sets the env var above.
-if System.get_env("PHX_SERVER") do
-  config :xamt_bot, XamtBotWeb.Endpoint, server: true
-end
 
 # Empty strings are truthy in Elixir; treat blank/invalid values as missing.
+non_empty_env = fn key ->
+  case System.get_env(key) do
+    nil -> nil
+    raw -> if String.trim(raw) == "", do: nil, else: String.trim(raw)
+  end
+end
+
 parse_int_env = fn key, default ->
   case System.get_env(key) do
     nil ->
@@ -34,41 +38,41 @@ parse_int_env = fn key, default ->
   end
 end
 
+if non_empty_env.("PHX_SERVER") do
+  config :xamt_bot, XamtBotWeb.Endpoint, server: true
+end
+
 # Default port 4003 so local Xamt (:4000) and xamt-bot can run side by side.
 # Keep test.exs port (4002) intact — that env manages its own Endpoint http config.
 if config_env() != :test do
-  config :xamt_bot, XamtBotWeb.Endpoint,
-    http: [port: parse_int_env.("PORT", 4003)]
+  config :xamt_bot, XamtBotWeb.Endpoint, http: [port: parse_int_env.("PORT", 4003)]
 end
 
-if xamt_base_url = System.get_env("XAMT_BASE_URL") do
+if xamt_base_url = non_empty_env.("XAMT_BASE_URL") do
   config :xamt_bot, XamtBot.Clients.XamtClient, base_url: xamt_base_url
 end
 
-if System.get_env("WEBHOOK_TIMESTAMP_TOLERANCE") do
+if non_empty_env.("WEBHOOK_TIMESTAMP_TOLERANCE") do
   config :xamt_bot, XamtBot.Events.Signature,
     timestamp_tolerance_seconds: parse_int_env.("WEBHOOK_TIMESTAMP_TOLERANCE", 300)
 end
 
-if System.get_env("OBAN_QUEUE_CONCURRENCY") do
+if non_empty_env.("OBAN_QUEUE_CONCURRENCY") do
   config :xamt_bot, Oban, queues: [bot_events: parse_int_env.("OBAN_QUEUE_CONCURRENCY", 10)]
 end
 
-if ops_token = System.get_env("OPS_TOKEN") do
+if ops_token = non_empty_env.("OPS_TOKEN") do
   config :xamt_bot, ops_token: ops_token
 end
 
-nomio_key_id = System.get_env("XAMT_SERVICE_KEY_ID")
-nomio_secret = System.get_env("XAMT_SERVICE_SECRET")
+nomio_key_id = non_empty_env.("XAMT_SERVICE_KEY_ID")
+nomio_secret = non_empty_env.("XAMT_SERVICE_SECRET")
 
 # Optional multi-key map for zero-downtime rotation.
 # Accepts JSON `{"nomio-v1":"sec1","nomio-v2":"sec2"}` or `key=value,key=value`.
 nomio_keys =
-  case System.get_env("XAMT_SERVICE_KEYS") do
+  case non_empty_env.("XAMT_SERVICE_KEYS") do
     nil ->
-      %{}
-
-    "" ->
       %{}
 
     raw ->
@@ -97,7 +101,7 @@ end
 
 if config_env() == :prod do
   database_url =
-    System.get_env("DATABASE_URL") ||
+    non_empty_env.("DATABASE_URL") ||
       raise """
       environment variable DATABASE_URL is missing.
       For example: ecto://USER:PASS@HOST/DATABASE
@@ -119,15 +123,15 @@ if config_env() == :prod do
   # to check this value into version control, so we use an environment
   # variable instead.
   secret_key_base =
-    System.get_env("SECRET_KEY_BASE") ||
+    non_empty_env.("SECRET_KEY_BASE") ||
       raise """
       environment variable SECRET_KEY_BASE is missing.
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  host = non_empty_env.("PHX_HOST") || "example.com"
 
-  config :xamt_bot, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
+  config :xamt_bot, :dns_cluster_query, non_empty_env.("DNS_CLUSTER_QUERY")
 
   config :xamt_bot, XamtBotWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
